@@ -12,14 +12,19 @@ Clé USB de dépannage : plusieurs ISO au choix au démarrage, plus un outil qui
 - **`gibo/gibo-repair.cmd`** : réparation de Windows (chkdsk, sfc, DISM, bcdboot), à lancer depuis
   l'ISO Windows. Ces outils n'existent que côté Windows, d'où les deux fichiers.
 
-## Préparer la clé (depuis un PC qui marche)
+## Installer (depuis un PC qui marche)
 
-1. Installer Ventoy sur la clé avec l'outil officiel, option **Secure Boot activée**
-   (Options > Secure Boot Support). ⚠ Cela efface la clé.
-2. Copier sur la clé : une ISO **Windows 11**, une ISO **[SystemRescue](https://www.system-rescue.org)**
-   (contient Python, tkinter, smartctl, memtester, ntfs-3g, efibootmgr) et, si voulu, Ubuntu
-   (pour la mise à jour du BIOS par fwupd) et Memtest86+.
-3. Copier le dossier **`gibo`** de ce dépôt à la racine de la clé.
+Télécharger ce dépôt (**Code > Download ZIP**) et extraire le dossier. Brancher la clé USB, puis :
+
+- **Windows** : double-cliquer **`install.bat`**. La fenêtre Ventoy s'ouvre : choisir la clé, cliquer *Install*, fermer.
+- **Linux** : `sh install.sh`, puis taper le nom de la clé (ex. `/dev/sdb`) et confirmer.
+
+⚠ La première installation **efface la clé**. Si Ventoy y est déjà, il est seulement mis à jour et les ISO restent.
+L'installateur télécharge Ventoy (vérifié par son empreinte SHA-256), l'installe avec le Secure Boot,
+puis copie le dossier `gibo` sur la clé.
+
+Ensuite, copier sur la clé une ISO **Windows 11** et une ISO **[SystemRescue](https://www.system-rescue.org)**
+(elle contient tout ce dont gibo a besoin). En option : Ubuntu (mise à jour du BIOS par fwupd) et Memtest86+.
 
 Premier démarrage avec Secure Boot actif : Ventoy affiche un écran bleu « Enroll key from disk » ;
 choisir la clé `ENROLL_THIS_KEY_IN_MOKMANAGER.cer`, une seule fois par PC.
