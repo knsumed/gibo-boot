@@ -54,6 +54,10 @@ class TestGibo(unittest.TestCase):
         self.assertIn("utilisation", gibo.verifier_clone("/dev/sda", "/dev/sdc", lsblk))  # la clé montée
         self.assertIn("inconnu", gibo.verifier_clone("/dev/sda", "/dev/sdz", lsblk))
 
+    def test_pourcentage(self):
+        self.assertEqual(gibo.pourcentage("pct rescued:    3.10%, x\x1b[A pct rescued:   45.21%, read errors: 0"), 45.21)
+        self.assertIsNone(gibo.pourcentage("GNU ddrescue 1.27"))
+
     def test_esp(self):
         self.assertEqual(gibo.esp_verdict(ESP_OK, True)[::2], (OK, False))
         self.assertEqual(gibo.esp_verdict(ESP_OK, None)[0], OK)  # démarré en Legacy : entrée non vérifiable

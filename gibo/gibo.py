@@ -133,6 +133,12 @@ def verifier_clone(src, dst, lsblk):
     return None
 
 
+def pourcentage(texte):
+    """Dernier « pct rescued: 12.34% » affiché par ddrescue, ou None."""
+    m = re.findall(r"pct rescued:\s*([\d.]+)%", texte)
+    return float(m[-1]) if m else None
+
+
 def esp_verdict(i, entree_ok):
     """i : dict de inspecter_esp. -> (état, détail, réparable par gibo)."""
     if not i["montage"]:
@@ -379,7 +385,7 @@ def analyser(reparer, emettre, journal):
     journal("Analyse terminée.")
 
 
-def cloner(src, dst, journal):
+def cloner(src, dst, journal, progres=lambda pct: None):
     """Copie un disque mourant sur un disque neuf avec ddrescue (saute les zones illisibles, y revient après)."""
     code, out = run("lsblk", "-J", "-b", "-o", "PATH,TYPE,SIZE,MOUNTPOINTS")
     if code != 0:
@@ -391,11 +397,22 @@ def cloner(src, dst, journal):
         return "Clonage refusé : " + err
     if not shutil.which("ddrescue"):
         return "ddrescue est absent de ce Linux live (il est présent sur SystemRescue)."
-    # shortcut: pas de progression affichée pendant la copie ; lire la sortie de ddrescue en direct si ça gêne
     journal(f"Clonage {src} -> {dst} en cours. Cela peut durer des heures ; ne pas éteindre. "
             "En cas de coupure, relancer : la copie reprend où elle en était.")
     carte_clone = os.path.join(ICI, f"clone-{os.path.basename(src)}.map")
-    code, out = run("ddrescue", "-f", "-r1", src, dst, carte_clone, timeout=None)
+    p = subprocess.Popen(["ddrescue", "-f", "-r1", src, dst, carte_clone],
+                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    out = ""
+    while True:
+        bloc = os.read(p.stdout.fileno(), 4096)  # rend ce qui est disponible, sans attendre la fin
+        if not bloc:
+            break
+        out = (out + bloc.decode(errors="replace"))[-4000:]
+        pct = pourcentage(out)
+        if pct is not None:
+            progres(pct)
+    code = p.wait()
+    out = re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", out)  # retire les codes de déplacement du curseur
     return out[-700:] + ("\nClonage terminé : monter le disque neuf à la place de l'ancien, puis relancer l'analyse."
                          if code == 0 else "\nClonage interrompu : relancer pour reprendre.")
 
@@ -457,6 +474,10 @@ def fenetre(reparer):
     for etat, couleur in ((OK, "#1a7f37"), (WARN, "#9a6700"), (BAD, "#cf222e"), (INFO, "#444444")):
         arbre.tag_configure(etat, foreground=couleur)
     arbre.pack(fill="both", expand=True, padx=6)
+    jauge = ttk.Progressbar(root, maximum=100)
+    jauge.pack(fill="x", padx=6, pady=(6, 0))
+    etiquette = ttk.Label(root, text="")
+    etiquette.pack(anchor="w", padx=6)
     zone = tk.Text(root, height=12, wrap="word")
     zone.pack(fill="both", expand=True, padx=6, pady=6)
 
@@ -476,6 +497,9 @@ def fenetre(reparer):
                 ecrire_journal(f"[{x.etat}] {x.nom} : {x.detail}")
             elif x is None:
                 bouton.config(state="normal")
+            elif isinstance(x, float):
+                jauge["value"] = x
+                etiquette.config(text=f"Clonage : {x:.1f} %")
             else:
                 dire(x)
         root.after(200, pompe)
@@ -508,7 +532,7 @@ def fenetre(reparer):
         dst = src and simpledialog.askstring("Cloner un disque", "Disque neuf (destination), ex. /dev/sdb :")
         if dst and messagebox.askyesno("Cloner un disque", f"TOUT le contenu de {dst} sera effacé et remplacé "
                                        f"par la copie de {src}. Continuer ?", icon="warning"):
-            threading.Thread(target=lambda: q.put(cloner(src.strip(), dst.strip(), q.put)), daemon=True).start()
+            threading.Thread(target=lambda: q.put(cloner(src.strip(), dst.strip(), q.put, q.put)), daemon=True).start()
 
     bouton = ttk.Button(barre, text="Analyser", command=lancer)
     bouton.pack(side="left")
@@ -542,7 +566,7 @@ def main(argv):
     if "--cloner" in argv:
         src, dst = argv[argv.index("--cloner") + 1:][:2]
         if input(f"TOUT le contenu de {dst} sera effacé. Retaper {dst} pour confirmer : ").strip() == dst:
-            print(cloner(src, dst, print))
+            print(cloner(src, dst, print, lambda pct: print(f"\r  {pct:5.1f} %", end="", flush=True)))
         return 0
     reparer = "--sans-reparer" not in argv
     if "--texte" not in argv:
