@@ -14,7 +14,14 @@ Clé USB de dépannage : plusieurs ISO au choix au démarrage, plus un outil qui
 
 ## Installer (depuis un PC qui marche)
 
-Télécharger ce dépôt (**Code > Download ZIP**) et extraire le dossier. Brancher la clé USB, puis :
+Télécharger l'archive de son système, l'extraire, brancher la clé USB :
+
+| Système | Téléchargement |
+|---|---|
+| Windows | [gibo-boot-windows.zip](https://github.com/knsumed/gibo-boot/raw/main/dist/gibo-boot-windows.zip) |
+| Linux | [gibo-boot-linux.tar.xz](https://github.com/knsumed/gibo-boot/raw/main/dist/gibo-boot-linux.tar.xz) (`tar -xf gibo-boot-linux.tar.xz`) |
+
+Puis, dans le dossier `gibo-boot` extrait :
 
 - **Windows** : double-cliquer **`install.bat`**. La fenêtre Ventoy s'ouvre : choisir la clé, cliquer *Install*, fermer.
 - **Linux** : `sh install.sh`, puis taper le nom de la clé (ex. `/dev/sdb`) et confirmer.
@@ -75,7 +82,9 @@ La liste des messages d'erreur reconnus : `python3 gibo.py --liste-erreurs`.
 - Le Secure Boot se réactive dans le BIOS, pas depuis un système ; gibo indique la manipulation.
 - La mise à jour du BIOS ne marche que si le fabricant publie sur LVFS ; sinon gibo donne la marche manuelle.
 
-## Tests
+## Tests et archives
+
+Après une modification, `sh dist.sh` refabrique les deux archives du dossier `dist/`.
 
 ```sh
 python3 -m unittest discover -s tests
