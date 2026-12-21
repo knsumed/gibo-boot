@@ -3,6 +3,7 @@
 
 À lancer en root depuis un Linux live démarré sur la clé :  sudo python3 gibo.py
 Options : --texte (sans fenêtre)  --sans-reparer  --erreur "0xc000000e"  --liste-erreurs
+          --cloner /dev/SOURCE /dev/DESTINATION (copie un disque mourant sur un disque neuf)
 """
 import glob
 import json
@@ -100,9 +101,10 @@ def smart_verdict(j):
     if n.get("percentage_used", 0) >= 90:
         warn.append(f"usure {n['percentage_used']} %")
     if bad:
-        return BAD, "; ".join(bad + warn) + ". Sauvegarder les données et remplacer le disque."
+        return BAD, "; ".join(bad + warn) + ". Disque mourant : le copier sur un disque neuf (bouton « Cloner un disque »)."
     if warn:
-        return WARN, "; ".join(warn) + ". Disque fatigué : sauvegarder, prévoir son remplacement."
+        return WARN, ("; ".join(warn) + ". Secteurs défectueux : gibo-repair.cmd avec l'analyse de surface les "
+                      "neutralise ; si ça empire, bouton « Cloner un disque ».")
     if "smart_status" not in j:
         return INFO, "SMART illisible sur ce disque"
     return OK, "SMART : disque sain"
@@ -114,6 +116,21 @@ def disques_internes(lsblk):
             if d.get("type") == "disk" and d.get("tran") != "usb"
             and not str(d.get("path", "")).startswith("/dev/zram")
             and str(d.get("rm")).lower() not in ("true", "1")]
+
+
+def verifier_clone(src, dst, lsblk):
+    """-> message d'erreur, ou None si copier src sur dst est possible."""
+    d = {x.get("path"): x for x in lsblk.get("blockdevices", []) if x.get("type") == "disk"}
+    if src not in d or dst not in d:
+        return "Disque inconnu. Disques présents : " + ", ".join(sorted(d))
+    if src == dst:
+        return "Source et destination identiques"
+    if int(d[dst].get("size") or 0) < int(d[src].get("size") or 0):
+        return "Le disque de destination est plus petit que la source"
+    montes = [m for p in [d[dst]] + d[dst].get("children", []) for m in (p.get("mountpoints") or []) if m]
+    if montes:
+        return f"La destination est en cours d'utilisation ({montes[0]}) : c'est peut-être la clé gibo"
+    return None
 
 
 def esp_verdict(i, entree_ok):
@@ -249,7 +266,7 @@ def check_ram():
         return Result("Mémoire RAM", INFO, f"Test rapide impossible ({out}). {suite}")
     if code != 0:
         return Result("Mémoire RAM", BAD, "Erreurs mémoire détectées : barrette défectueuse ou mal enfichée. "
-                      "Tester chaque barrette seule, remplacer la fautive.")
+"Retirer les barrettes une par une et relancer : le PC refonctionne dès que la fautive est enlevée.")
     return Result("Mémoire RAM", OK, f"Test rapide de {taille} Mo sans erreur. {suite}")
 
 
@@ -362,6 +379,27 @@ def analyser(reparer, emettre, journal):
     journal("Analyse terminée.")
 
 
+def cloner(src, dst, journal):
+    """Copie un disque mourant sur un disque neuf avec ddrescue (saute les zones illisibles, y revient après)."""
+    code, out = run("lsblk", "-J", "-b", "-o", "PATH,TYPE,SIZE,MOUNTPOINTS")
+    if code != 0:
+        return f"lsblk indisponible : {out}"
+    err = verifier_clone(src, dst, json.loads(out))
+    if not err and glob.glob(f"/sys/block/{os.path.basename(dst)}/*/holders/*"):
+        err = "La destination est utilisée par le système (c'est sans doute la clé gibo)"
+    if err:
+        return "Clonage refusé : " + err
+    if not shutil.which("ddrescue"):
+        return "ddrescue est absent de ce Linux live (il est présent sur SystemRescue)."
+    # shortcut: pas de progression affichée pendant la copie ; lire la sortie de ddrescue en direct si ça gêne
+    journal(f"Clonage {src} -> {dst} en cours. Cela peut durer des heures ; ne pas éteindre. "
+            "En cas de coupure, relancer : la copie reprend où elle en était.")
+    carte_clone = os.path.join(ICI, f"clone-{os.path.basename(src)}.map")
+    code, out = run("ddrescue", "-f", "-r1", src, dst, carte_clone, timeout=None)
+    return out[-700:] + ("\nClonage terminé : monter le disque neuf à la place de l'ancien, puis relancer l'analyse."
+                         if code == 0 else "\nClonage interrompu : relancer pour reprendre.")
+
+
 def maj_bios(confirmer):
     """Mise à jour du firmware par fwupd (LVFS). confirmer(texte) -> bool."""
     manuel = (f"Télécharger le BIOS de « {carte()} » sur le site du fabricant et le flasher avec l'outil "
@@ -401,7 +439,7 @@ def fenetre(reparer):
     import queue
     import threading
     import tkinter as tk
-    from tkinter import messagebox, ttk
+    from tkinter import messagebox, simpledialog, ttk
 
     root = tk.Tk()
     root.title("Gibo-boot — diagnostic et réparation")
@@ -465,12 +503,20 @@ def fenetre(reparer):
         if messagebox.askyesno("BIOS", "Redémarrer maintenant dans les réglages du BIOS ?"):
             dire(run("systemctl", "reboot", "--firmware-setup")[1] or "Redémarrage…")
 
+    def clone():
+        src = simpledialog.askstring("Cloner un disque", "Disque malade à copier (source), ex. /dev/sda :")
+        dst = src and simpledialog.askstring("Cloner un disque", "Disque neuf (destination), ex. /dev/sdb :")
+        if dst and messagebox.askyesno("Cloner un disque", f"TOUT le contenu de {dst} sera effacé et remplacé "
+                                       f"par la copie de {src}. Continuer ?", icon="warning"):
+            threading.Thread(target=lambda: q.put(cloner(src.strip(), dst.strip(), q.put)), daemon=True).start()
+
     bouton = ttk.Button(barre, text="Analyser", command=lancer)
     bouton.pack(side="left")
     ttk.Checkbutton(barre, text="Réparer automatiquement", variable=auto).pack(side="left", padx=8)
     ttk.Button(barre, text="Mettre à jour le BIOS", command=lambda: dire(
         maj_bios(lambda t: messagebox.askyesno("Mise à jour du BIOS", t)))).pack(side="left")
     ttk.Button(barre, text="Ouvrir le BIOS", command=bios).pack(side="left", padx=8)
+    ttk.Button(barre, text="Cloner un disque", command=clone).pack(side="left")
     ttk.Button(barre, text="Expliquer", command=erreur).pack(side="right")
     saisie = ttk.Entry(barre, width=26)
     saisie.pack(side="right", padx=4)
@@ -493,6 +539,11 @@ def main(argv):
     if os.geteuid() != 0:
         print("À lancer en root :  sudo python3 gibo.py")
         return 1
+    if "--cloner" in argv:
+        src, dst = argv[argv.index("--cloner") + 1:][:2]
+        if input(f"TOUT le contenu de {dst} sera effacé. Retaper {dst} pour confirmer : ").strip() == dst:
+            print(cloner(src, dst, print))
+        return 0
     reparer = "--sans-reparer" not in argv
     if "--texte" not in argv:
         try:

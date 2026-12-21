@@ -42,6 +42,18 @@ class TestGibo(unittest.TestCase):
             {"path": "/dev/nvme0n1", "type": "disk", "tran": "nvme", "rm": False}]}
         self.assertEqual([d["path"] for d in gibo.disques_internes(lsblk)], ["/dev/nvme0n1"])
 
+    def test_clone(self):
+        lsblk = {"blockdevices": [
+            {"path": "/dev/sda", "type": "disk", "size": 500},
+            {"path": "/dev/sdb", "type": "disk", "size": 1000},
+            {"path": "/dev/sdc", "type": "disk", "size": 1000,
+             "children": [{"path": "/dev/sdc1", "mountpoints": ["/mnt/cle"]}]}]}
+        self.assertIsNone(gibo.verifier_clone("/dev/sda", "/dev/sdb", lsblk))
+        self.assertIn("plus petit", gibo.verifier_clone("/dev/sdb", "/dev/sda", lsblk))
+        self.assertIn("identiques", gibo.verifier_clone("/dev/sda", "/dev/sda", lsblk))
+        self.assertIn("utilisation", gibo.verifier_clone("/dev/sda", "/dev/sdc", lsblk))  # la clé montée
+        self.assertIn("inconnu", gibo.verifier_clone("/dev/sda", "/dev/sdz", lsblk))
+
     def test_esp(self):
         self.assertEqual(gibo.esp_verdict(ESP_OK, True)[::2], (OK, False))
         self.assertEqual(gibo.esp_verdict(ESP_OK, None)[0], OK)  # démarré en Legacy : entrée non vérifiable

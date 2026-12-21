@@ -24,7 +24,11 @@ pause
 
 echo.
 echo [1/5] Verification du disque (chkdsk)
-chkdsk %W%: /f
+set R=/f
+set SURF=N
+set /p SURF=Analyse de surface pour neutraliser les secteurs defectueux, plusieurs heures (O/N) ? 
+if /i "%SURF%"=="O" set R=/r
+chkdsk %W%: %R%
 echo chkdsk=%ERRORLEVEL% >> "%LOG%"
 
 echo.

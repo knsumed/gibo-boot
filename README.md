@@ -52,8 +52,8 @@ for %d in (C D E F G H I J K) do @if exist %d:\gibo\gibo-repair.cmd %d:\gibo\gib
 | Partition EFI / chargeur Windows | fichiers manquants, erreurs FAT, entrée firmware absente | fsck, chargeur de secours, entrée « Windows Boot Manager » |
 | BCD / fichiers système Windows | BCD ou winload manquant, registre vide | par `gibo-repair.cmd` : chkdsk, sfc, annulation des mises à jour en attente, bcdboot |
 | Partition NTFS | illisible | ntfsfix |
-| Disque | SMART, secteurs réalloués, usure NVMe, disque absent | non : sauvegarder et remplacer |
-| RAM | test rapide memtester | non : remplacer la barrette |
+| Disque | SMART, secteurs réalloués, usure NVMe, disque absent | secteurs défectueux neutralisés (`gibo-repair.cmd`, analyse de surface) ; disque mourant copié sur un disque neuf (bouton « Cloner un disque ») |
+| RAM | test rapide memtester | non : retirer la barrette fautive, le PC repart avec les autres |
 | Secure Boot | désactivé, clés effacées | non : réglage du BIOS, gibo dit quoi faire et ouvre le BIOS |
 | BIOS / carte mère | modèle, version, pile CMOS vide, erreurs matérielles, température | mise à jour du BIOS par fwupd, avec confirmation |
 | BitLocker | partition chiffrée | non : il faut la clé de récupération |
@@ -62,7 +62,10 @@ La liste des messages d'erreur reconnus : `python3 gibo.py --liste-erreurs`.
 
 ## Limites à connaître
 
-- Une panne matérielle (carte mère, RAM, disque mort) se **détecte** mais ne se répare pas par logiciel.
+- Un composant cassé (carte mère, barrette de RAM, disque qui ne répond plus du tout) se **détecte** mais aucun
+  logiciel ne le répare : gibo dit lequel changer. Ce qui se rattrape par logiciel, gibo le fait : secteurs
+  défectueux, copie d'un disque mourant, mise à jour du BIOS, réglages.
+- Le clonage efface le disque de destination. Gibo refuse une destination plus petite, montée, ou qui est la clé.
 - Si le PC n'affiche rien du tout (pas de POST), aucune clé ne peut démarrer : voir `--erreur "écran noir"`.
 - Le Secure Boot se réactive dans le BIOS, pas depuis un système ; gibo indique la manipulation.
 - La mise à jour du BIOS ne marche que si le fabricant publie sur LVFS ; sinon gibo donne la marche manuelle.
